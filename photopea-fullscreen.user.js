@@ -199,7 +199,8 @@
     // Covers browsers that ran this script after Photopea's first layout.
     window.addEventListener('load', relayout, { once: true });
 
-    window.addEventListener('resize', calibrate);
+    // Wait for Photopea's own resize handler, then check the result once.
+    window.addEventListener('resize', () => requestAnimationFrame(calibrate));
     window.addEventListener('focus', recheck);
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) recheck();

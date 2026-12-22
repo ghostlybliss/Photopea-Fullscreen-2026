@@ -11,6 +11,7 @@ Notable changes to **Photopea True Fullscreen** are documented here.
 - Blank screen in Firefox, Zen, and maximized Chromium windows.
 - Panels going off-screen on smaller displays.
 - Other Photopea notifications disappearing.
+- Unnecessary layout work while resizing the window.
 
 Thanks to [@walterwide777](https://github.com/walterwide777) for the report and suggested fix!
 
