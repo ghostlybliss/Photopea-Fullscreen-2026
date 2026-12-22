@@ -4,6 +4,14 @@ Notable changes to **Photopea True Fullscreen** are documented here.
 
 ---
 
+## [1.4.2] - 2026-12-22
+
+### Added
+
+- GitHub icon in the top bar, next to Reddit, with a small ghostly flicker on hover.
+
+---
+
 ## [1.4.1] - 2026-12-22
 
 ### Fixed
