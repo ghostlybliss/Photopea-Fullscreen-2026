@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Photopea True Fullscreen
 // @namespace    https://github.com/ghostlybliss
-// @version      1.4.2
+// @version      1.4.3
 // @description  True fullscreen for Photopea. Removes the reserved space on the right in Chromium browsers, Firefox and Safari.
 // @author       ghostlybliss
 // @match        https://www.photopea.com/*
@@ -26,7 +26,7 @@
   function main() {
     // Never install twice in the same page.
     if (window.__ptf) return;
-    window.__ptf = '1.4.2';
+    window.__ptf = '1.4.3';
 
     /* ============================================================
        WIDTH SPOOF
@@ -36,20 +36,25 @@
        the window exactly.
        ============================================================ */
 
-    // Gutter widths Photopea uses: none, small screens, normal screens.
-    const GUTTERS = [0, 180, 320];
+    // Another extension may have locked a property. Skip it then, so the
+    // rest of the script keeps working.
+    function define(name, get, set) {
+      try {
+        Object.defineProperty(window, name, { get, set, configurable: true, enumerable: true });
+      } catch (error) {
+        console.warn('[ptf] Could not change ' + name + ':', error);
+      }
+    }
 
-    // The browser's own innerWidth getter always knows the real width.
-    const native = Object.getOwnPropertyDescriptor(window, 'innerWidth');
-    const nativeGet = native && native.get;
-
+    // Never ask innerWidth for the real width. Ad blockers that use
+    // uBlock's filter lists fake it too, sometimes before this script runs.
     function realWidth() {
-      const width = nativeGet ? nativeGet.call(window) : 0;
-      return width || document.documentElement.clientWidth;
+      const root = document.documentElement;
+      return (root && root.clientWidth) || screen.width;
     }
 
     // First guess, using the same screen-size rules as Photopea.
-    // calibrate() corrects it once the workspace can be measured.
+    // check() replaces it with the measured size.
     function guessGutter() {
       const width = Math.max(realWidth() + 320, screen.width);
       const height = Math.max(window.innerHeight, screen.height);
@@ -68,13 +73,8 @@
       const current = Object.getOwnPropertyDescriptor(window, 'innerWidth');
       if (current && current.get === spoofedWidth) return;
 
-      Object.defineProperty(window, 'innerWidth', {
-        get: spoofedWidth,
-        // Photopea assigns innerWidth to undo spoofing. Ignore that.
-        set() {},
-        configurable: true,
-        enumerable: true
-      });
+      // Photopea assigns innerWidth to undo spoofing. Ignore that.
+      define('innerWidth', spoofedWidth, () => {});
     }
 
     /* ============================================================
@@ -87,11 +87,7 @@
     function preventWarning() {
       // Photopea saves its starting width here and compares it later.
       // Without a saved width, it skips the check.
-      Object.defineProperty(window, '___osw', {
-        get() { return undefined; },
-        set() {},
-        configurable: true
-      });
+      define('___osw', () => undefined, () => {});
 
       // Backup in case Photopea renames that variable: skip this one
       // message and pass every other notification through untouched.
@@ -102,69 +98,122 @@
         return show.apply(window, arguments);
       }
 
-      Object.defineProperty(window, 'alert', {
-        get() { return filteredAlert; },
-        set(fn) { if (fn !== filteredAlert) show = fn; },
-        configurable: true,
-        enumerable: true
+      define('alert', () => filteredAlert, fn => {
+        if (fn !== filteredAlert) show = fn;
       });
     }
 
     /* ============================================================
        LAYOUT CHECK
 
-       Compares the workspace with the real window and corrects the
-       layout only when they do not match.
+       Compares the workspace with the real window whenever either
+       one changes, and corrects the layout until they match. This
+       does not depend on which script or extension ran first.
        ============================================================ */
 
-    const MAX_ATTEMPTS = 6;
+    const MAX_GUTTER = 500;
+    const MAX_RETRIES = 20;
 
     let workspace = null;
-    let attempts = 0;
-    let lastWidth = 0;
+    let iconReady = false;
     let queued = false;
+    let correcting = false;
+    let retryTimer = 0;
+    let retries = 0;
 
-    function relayout() {
-      if (queued) return;
+    // Photopea writes its width into the workspace's own elements. Checking
+    // right after that fixes a wrong width before it is ever painted.
+    const widthWrites = new MutationObserver(check);
+
+    function isFullWidth() {
+      return Math.abs(workspace.offsetWidth - realWidth()) <= 1;
+    }
+
+    // Photopea lays itself out during the resize event, so its gutter
+    // can be measured right after it. The second pass then fits.
+    function correctLayout() {
+      correcting = true;
+      for (let pass = 0; pass < 2 && !isFullWidth(); pass++) {
+        window.dispatchEvent(new Event('resize'));
+        const measured = window.innerWidth - workspace.offsetWidth;
+        if (measured >= 0 && measured <= MAX_GUTTER) gutter = measured;
+      }
+      correcting = false;
+      widthWrites.takeRecords(); // Skip the writes caused by this correction.
+    }
+
+    function check() {
+      if (!workspace || !workspace.offsetWidth) return;
+
+      installSpoof();
+      if (!iconReady) iconReady = tryGitHubIcon();
+      correctLayout();
+
+      if (isFullWidth() && iconReady) {
+        retries = 0;
+        return;
+      }
+
+      // Photopea may still be starting. Try again soon, then less often.
+      if (retryTimer || retries >= MAX_RETRIES) return;
+      retryTimer = setTimeout(() => {
+        retryTimer = 0;
+        check();
+      }, Math.min(1000, 50 * 2 ** retries++));
+    }
+
+    function queueCheck() {
+      if (queued || correcting) return;
       queued = true;
 
       requestAnimationFrame(() => {
         queued = false;
-        installSpoof();
-        window.dispatchEvent(new Event('resize'));
+        check();
       });
     }
 
-    function calibrate() {
-      if (!workspace || !workspace.offsetWidth) return;
+    /* ============================================================
+       SOFT START
 
-      const real = realWidth();
-      const actual = workspace.offsetWidth;
+       Photopea's page turns white between loading its styles and
+       starting the editor. Keep it dark, then fade the editor in.
+       ============================================================ */
 
-      if (real !== lastWidth) {
-        lastWidth = real;
-        attempts = 0;
-      }
+    const START_COLOR = '#111418'; // The color Photopea's page starts with.
+    const MAX_HOLD = 800;
+    const startStyle = document.createElement('style');
 
-      if (Math.abs(actual - real) <= 1) {
-        attempts = 0;
-        return;
-      }
-
-      // Very narrow windows cannot fit the interface. Do not loop on them.
-      if (attempts++ >= MAX_ATTEMPTS) return;
-
-      const measured = window.innerWidth - actual;
-      const match = GUTTERS.find(size => Math.abs(size - measured) <= 1);
-      if (match !== undefined) gutter = match;
-
-      relayout();
+    function keepDark() {
+      // Photopea's styles already use --base before its code sets it.
+      // The real theme color replaces this one as soon as it is set.
+      startStyle.textContent = ':root { --base: ' + START_COLOR + '; }';
+      document.documentElement.appendChild(startStyle);
     }
 
-    function recheck() {
-      attempts = 0;
-      installSpoof();
-      calibrate();
+    // Covers the unfinished editor, then fades out in one go. It never
+    // blocks clicks, and removes itself completely afterwards.
+    function fadeIn() {
+      startStyle.textContent += 'html::after { content: ""; position: fixed; inset: 0; z-index: 2147483647; ' +
+        'pointer-events: none; background: ' + START_COLOR + '; }';
+
+      function fade() {
+        ready.disconnect();
+        clearTimeout(limit);
+        startStyle.textContent += 'html::after { animation: ptf-fade .22s ease-out forwards; } ' +
+          '@keyframes ptf-fade { to { opacity: 0; } } ' +
+          '@media (prefers-reduced-motion: reduce) { html::after { display: none; } }';
+        document.addEventListener('animationend', event => {
+          if (event.animationName === 'ptf-fade') startStyle.remove();
+        });
+        setTimeout(() => startStyle.remove(), 2000);
+      }
+
+      // Photopea shows a "Loading" panel until the editor is ready.
+      const ready = new MutationObserver(() => {
+        if (!workspace.querySelector('.alertpanel')) fade();
+      });
+      ready.observe(workspace, { childList: true, subtree: true });
+      const limit = setTimeout(fade, MAX_HOLD);
     }
 
     /* ============================================================
@@ -203,8 +252,10 @@
     `;
 
     function addGitHubIcon() {
-      const row = [...workspace.querySelectorAll('div')].find(div => div.style.float === 'right');
-      if (!row) return;
+      const menu = workspace.querySelector('.topbar');
+      const row = menu && [...workspace.querySelectorAll('div')].find(div =>
+        div.style.float === 'right' && div.parentElement.contains(menu));
+      if (!row) return false;
 
       const button = document.createElement('button');
       button.className = 'fitem';
@@ -219,8 +270,6 @@
         '<circle cx="12" cy="12" r="11" fill="#fff" opacity=".9"/></g>' + path + '</svg>';
       button.addEventListener('click', () => window.open(GITHUB_URL, '_blank', 'noopener'));
 
-      const menu = workspace.querySelector('.topbar');
-
       function place() {
         if (button.parentNode !== row) {
           const firstIcon = [...row.children].find(item => item.querySelector('svg'));
@@ -229,7 +278,7 @@
         }
 
         // Hide the icon when it would run into the menu on the left.
-        const last = menu && menu.lastElementChild;
+        const last = menu.lastElementChild;
         const space = button.offsetWidth ? 0 : ICON_SPACE;
         const start = row.getBoundingClientRect().left - space;
         const fits = !last || last.getBoundingClientRect().right <= start;
@@ -244,6 +293,17 @@
       sizes.observe(workspace);
       sizes.observe(row);
       place();
+      return true;
+    }
+
+    // The icon is optional. It must never break the fullscreen layout.
+    function tryGitHubIcon() {
+      try {
+        return addGitHubIcon();
+      } catch (error) {
+        console.warn('[ptf] GitHub icon skipped:', error);
+        return true;
+      }
     }
 
     function watchWorkspace() {
@@ -255,14 +315,16 @@
       // Photopea picks its gutter size once, at startup. Do the same.
       if (gutter === null) gutter = guessGutter();
 
-      new ResizeObserver(calibrate).observe(workspace);
-
-      // The icon is optional. It must never break the fullscreen layout.
-      try {
-        addGitHubIcon();
-      } catch (error) {
-        console.warn('[ptf] GitHub icon skipped:', error);
+      for (const child of workspace.children) {
+        widthWrites.observe(child, { attributes: true, attributeFilter: ['style'] });
       }
+
+      // Catches every other change of the workspace or the window.
+      const sizes = new ResizeObserver(queueCheck);
+      sizes.observe(workspace);
+      sizes.observe(document.documentElement);
+
+      check();
       return true;
     }
 
@@ -270,29 +332,25 @@
       if (watchWorkspace()) return;
 
       // The editor is created later, or after "Start using Photopea".
+      // It can even appear before the page has finished parsing.
       const observer = new MutationObserver(() => {
-        if (watchWorkspace()) observer.disconnect();
+        if (!watchWorkspace()) return;
+        observer.disconnect();
+        fadeIn();
       });
-      observer.observe(document.body, { childList: true });
+      observer.observe(document.documentElement, { childList: true, subtree: true });
     }
 
     installSpoof();
     preventWarning();
+    if (!document.querySelector('body > .app')) keepDark();
 
-    if (document.body) start();
-    else document.addEventListener('DOMContentLoaded', start, { once: true });
+    ['load', 'pageshow', 'resize', 'focus'].forEach(type => window.addEventListener(type, queueCheck));
+    document.addEventListener('visibilitychange', queueCheck);
 
-    // Covers browsers that ran this script after Photopea's first layout.
-    window.addEventListener('load', relayout, { once: true });
+    start();
 
-    // Wait for Photopea's own resize handler, then check the result once.
-    window.addEventListener('resize', () => requestAnimationFrame(calibrate));
-    window.addEventListener('focus', recheck);
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) recheck();
-    });
-
-    console.log('[ptf] Photopea True Fullscreen v1.4.2 active.');
+    console.log('[ptf] Photopea True Fullscreen v1.4.3 active.');
   }
 
   /* ============================================================

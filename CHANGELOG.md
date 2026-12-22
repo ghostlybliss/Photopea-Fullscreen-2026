@@ -4,6 +4,16 @@ Notable changes to **Photopea True Fullscreen** are documented here.
 
 ---
 
+## [1.4.3] - 2026-12-22
+
+### Fixed
+
+- Workspace loading too wide until a refresh when an ad blocker changes the page width too.
+- Layout and GitHub icon now keep checking during startup, so slow loads finish correctly.
+- White flash while Photopea loads. It now stays dark and fades in softly.
+
+---
+
 ## [1.4.2] - 2026-12-22
 
 ### Added
