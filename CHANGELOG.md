@@ -4,6 +4,18 @@ Notable changes to **Photopea True Fullscreen** are documented here.
 
 ---
 
+## [1.4.1] - 2026-12-22
+
+### Fixed
+
+- Blank screen in Firefox, Zen, and maximized Chromium windows.
+- Panels going off-screen on smaller displays.
+- Other Photopea notifications disappearing.
+
+Thanks to [@walterwide777](https://github.com/walterwide777) for the report and suggested fix!
+
+---
+
 ## [1.4.0] - 2026-09-03
 
 ### Changed

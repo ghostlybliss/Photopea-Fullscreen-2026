@@ -14,7 +14,7 @@
   </a>
 
   <a href="https://github.com/ghostlybliss/Photopea-Fullscreen-2026/releases">
-    <img src="https://img.shields.io/badge/version-1.4.0-0066cc?style=flat-square&labelColor=111" alt="Version 1.4.0">
+    <img src="https://img.shields.io/badge/version-1.4.1-0066cc?style=flat-square&labelColor=111" alt="Version 1.4.1">
   </a>
 
   <a href="LICENSE">
@@ -38,7 +38,7 @@ There is little reason to surrender perfectly good screen space to nothing.
 
 - Full-width Photopea workspace
 - Removes the reserved area on the right
-- Tested on Microsoft Edge and Brave
+- Works in Chromium and Firefox-based browsers
 - Re-applies the layout after switching tabs, refocusing, and resizing
 - Keeps the width spoof active during long sessions
 - Hides Photopea's specific `"Something is changing our source code"` warning when triggered by the script
@@ -87,3 +87,4 @@ Object.defineProperty(window, 'innerWidth', {
     },
     configurable: true
 });
+```
