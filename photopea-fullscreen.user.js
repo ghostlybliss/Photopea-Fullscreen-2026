@@ -186,8 +186,13 @@
     function keepDark() {
       // Photopea's styles already use --base before its code sets it.
       // The real theme color replaces this one as soon as it is set.
-      startStyle.textContent = ':root { --base: ' + START_COLOR + '; }';
+      startStyle.textContent = ':root { --base: ' + START_COLOR + '; color-scheme: dark; } ' +
+        ':root:not(:has(body)) { background: ' + START_COLOR + '; }';
       document.documentElement.appendChild(startStyle);
+
+      // Reading a size makes the browser draw now, instead of waiting
+      // for the rest of the page with its own blank background.
+      void document.documentElement.offsetWidth;
     }
 
     // Covers the unfinished editor, then fades out in one go. It never
