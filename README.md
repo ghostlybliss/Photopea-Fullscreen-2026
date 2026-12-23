@@ -72,5 +72,3 @@ Use this if you prefer installing and receiving updates through Greasy Fork.
 3. Paste in the contents of `photopea-fullscreen.user.js`
 4. Save
 5. Open Photopea
-
-```
