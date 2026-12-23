@@ -73,21 +73,4 @@ Use this if you prefer installing and receiving updates through Greasy Fork.
 4. Save
 5. Open Photopea
 
----
-
-## How It Works
-
-Photopea checks the browser width when deciding how much horizontal space to reserve.
-
-This script changes the width Photopea sees through `window.innerWidth`, so the workspace is laid out across the full visible browser window.
-
-The basic idea is:
-
-```js
-Object.defineProperty(window, 'innerWidth', {
-    get() {
-        return realViewportWidth + 320;
-    },
-    configurable: true
-});
 ```
