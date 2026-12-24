@@ -40,11 +40,6 @@ There is little reason to surrender perfectly good screen space to nothing.
 - Removes the reserved area on the right
 - Works in Chromium and Firefox-based browsers
 - Works alongside ad blockers
-- Soft fade-in instead of a white flash while loading
-- Re-applies the layout after switching tabs, refocusing, and resizing
-- Keeps the width spoof active during long sessions
-- Hides Photopea's specific `"Something is changing our source code"` warning when triggered by the script
-- Small GitHub icon in the top bar that links to my page, with a small ghostly flicker on hover
 
 ---
 
