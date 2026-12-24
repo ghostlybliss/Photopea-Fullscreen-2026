@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         Photopea True Fullscreen
 // @namespace    https://github.com/ghostlybliss
-// @version      1.4.3
+// @version      1.4.5
 // @description  True fullscreen for Photopea. Removes the reserved space on the right in Chromium browsers, Firefox and Safari.
 // @author       ghostlybliss
+// @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTUiIGZpbGw9IiMyNjI2MjUiLz48cGF0aCBkPSJNMjQgMTFIMTF2MTNNMTEgMTFsMTIgMTJNNDAgMTFoMTN2MTNNNTMgMTFMNDEgMjNNMjQgNTNIMTFWNDBNMTEgNTNsMTItMTJNNDAgNTNoMTNWNDBNNTMgNTNMNDEgNDEiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSI1LjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg==
 // @match        https://www.photopea.com/*
 // @match        https://photopea.com/*
 // @run-at       document-start
@@ -24,9 +25,12 @@
     It must stay self-contained: it is also injected as text (see the bottom).
   */
   function main() {
+    // Only the editor needs this, not Learn, API, Tutorials and so on.
+    if (!/^\/(index\.html)?$/.test(location.pathname)) return;
+
     // Never install twice in the same page.
     if (window.__ptf) return;
-    window.__ptf = '1.4.3';
+    window.__ptf = '1.4.5';
 
     /* ============================================================
        WIDTH SPOOF
@@ -65,7 +69,26 @@
 
     let gutter = null;
 
+    // While a dialog is dragged past the right edge, Photopea needs the real
+    // width. Otherwise it lets go of the dialog where nobody can reach it.
+    // This is for dialogs only: panels must keep using the full layout.
+    let draggingDialog = false;
+    let pastEdge = false;
+
+    window.addEventListener('pointerdown', event => {
+      draggingDialog = event.target instanceof Element && !!event.target.closest('.window');
+    }, true);
+
+    window.addEventListener('pointermove', event => {
+      pastEdge = draggingDialog && event.clientX > realWidth();
+    }, true);
+
+    ['pointerup', 'pointercancel', 'resize'].forEach(type => window.addEventListener(type, () => {
+      draggingDialog = pastEdge = false;
+    }, true));
+
     function spoofedWidth() {
+      if (pastEdge) return realWidth();
       return realWidth() + (gutter === null ? guessGutter() : gutter);
     }
 
@@ -91,16 +114,27 @@
 
       // Backup in case Photopea renames that variable: skip this one
       // message and pass every other notification through untouched.
-      let show = window.alert;
+      const filters = new WeakSet();
+      let current;
 
-      function filteredAlert(message) {
-        if (String(message).startsWith('Something is changing our source code')) return;
-        return show.apply(window, arguments);
+      // Every new function gets its own filter, so scripts that wrap the
+      // previous alert never call themselves. A filter that is put back is
+      // reused, so swapping alert back and forth does not pile them up.
+      function setAlert(show) {
+        if (filters.has(show)) {
+          current = show;
+          return;
+        }
+
+        current = function (message) {
+          if (String(message).startsWith('Something is changing our source code')) return;
+          return show.apply(window, arguments);
+        };
+        filters.add(current);
       }
 
-      define('alert', () => filteredAlert, fn => {
-        if (fn !== filteredAlert) show = fn;
-      });
+      setAlert(window.alert);
+      define('alert', () => current, setAlert);
     }
 
     /* ============================================================
@@ -242,16 +276,18 @@
       .ptf-icon g path + path { --way: -1; animation-delay: -1.5s; }
       :hover > .ptf-icon g { opacity: 1; }
       :hover > .ptf-icon g path { animation-play-state: running; }
-      :hover > .ptf-icon { animation: ptf-flicker 3.2s step-end infinite; }
+      :hover > .ptf-icon { animation: ptf-flicker 5s linear infinite; }
       @keyframes ptf-drift {
         0% { opacity: 0; transform: none; }
         35% { opacity: .7; }
         100% { opacity: 0; transform: translate(calc(var(--way, 1) * 6px), -1px) scale(1.05); }
       }
       @keyframes ptf-flicker {
-        0%, 6%, 11%, 57%, 63% { opacity: 1; }
-        4%, 61% { opacity: .3; }
-        9%, 55% { opacity: .08; }
+        0%, 5%, 18%, 62%, 74%, 100% { opacity: 1; }
+        7% { opacity: .35; }
+        10% { opacity: .85; }
+        12% { opacity: .5; }
+        66% { opacity: .45; }
       }
       @media (prefers-reduced-motion: reduce) { .ptf-icon, .ptf-icon path { animation: none !important; } .ptf-icon g path { opacity: 0; } }
     `;
@@ -317,6 +353,10 @@
 
       workspace = app.firstElementChild;
 
+      // Photopea's empty ad column now sits outside the window. Clip it, or
+      // dragging a panel can scroll the page sideways and cut off the tools.
+      app.style.overflowX = 'clip';
+
       // Photopea picks its gutter size once, at startup. Do the same.
       if (gutter === null) gutter = guessGutter();
 
@@ -355,7 +395,7 @@
 
     start();
 
-    console.log('[ptf] Photopea True Fullscreen v1.4.3 active.');
+    console.log('[ptf] Photopea True Fullscreen v1.4.5 active.');
   }
 
   /* ============================================================
@@ -368,9 +408,13 @@
 
   function inject() {
     const script = document.createElement('script');
-    script.textContent = '(' + main + ')();document.currentScript.dataset.ptf="1";';
-    document.documentElement.appendChild(script);
-    script.remove();
+    try {
+      script.textContent = '(' + main + ')();document.currentScript.dataset.ptf="1";';
+      document.documentElement.appendChild(script);
+      script.remove();
+    } catch (error) {
+      // The page does not allow added scripts.
+    }
 
     // Injection was blocked: run directly instead.
     if (!script.dataset.ptf) main();

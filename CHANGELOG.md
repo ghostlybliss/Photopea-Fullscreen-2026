@@ -4,6 +4,26 @@ Notable changes to **Photopea True Fullscreen** are documented here.
 
 ---
 
+## [1.4.5] - 2026-12-23
+
+### Fixed
+
+- Page sliding sideways and cutting off the toolbar when resizing the panels.
+- Dialogs getting lost when dragged past the right edge.
+- Photopea's Learn, API, and Tutorials pages turning dark. The script now only runs in the editor.
+- Photopea's messages breaking when another script changes them too.
+- The script now starts even if Photopea blocks added scripts.
+
+### Added
+
+- Its own icon in Tampermonkey and Violentmonkey.
+
+### Changed
+
+- Softer, slower flicker on the GitHub icon.
+
+---
+
 ## [1.4.3] - 2026-12-22
 
 ### Fixed
