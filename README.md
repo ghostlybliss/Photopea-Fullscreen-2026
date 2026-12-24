@@ -45,9 +45,6 @@ There is little reason to surrender perfectly good screen space to nothing.
 - Keeps the width spoof active during long sessions
 - Hides Photopea's specific `"Something is changing our source code"` warning when triggered by the script
 - Small GitHub icon in the top bar that links to my page, with a small ghostly flicker on hover
-- No themes
-- No UI recoloring
-- No external libraries
 
 ---
 
